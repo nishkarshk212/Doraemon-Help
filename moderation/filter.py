@@ -93,7 +93,9 @@ async def set_filter(update: Update, context: ContextTypes.DEFAULT_TYPE):
                 buttons = cmd_buttons if cmd_buttons else r_btns
                 if not buttons and reply.reply_markup:
                     buttons = extract_buttons_from_markup(reply.reply_markup)
-                final_text = cmd_clean_text if cmd_clean_text else clean_text
+                final_text = (cmd_clean_text if cmd_clean_text else clean_text).strip()
+                if not final_text and buttons:
+                    final_text = "\u200b"
                 content_data = {"type": "text", "content": final_text, "buttons": buttons, "is_html": True}
                 
             elif reply.sticker:
@@ -151,7 +153,8 @@ async def set_filter(update: Update, context: ContextTypes.DEFAULT_TYPE):
             if not reply_text:
                 await update.message.reply_text("❌ Please provide reply content or reply to a message with <code>/filter &lt;trigger&gt;</code>.", parse_mode=ParseMode.HTML)
                 return
-            content_data = {"type": "text", "content": cmd_clean_text, "buttons": cmd_buttons, "is_html": True}
+            final_text = cmd_clean_text.strip() if cmd_clean_text.strip() else "\u200b"
+            content_data = {"type": "text", "content": final_text, "buttons": cmd_buttons, "is_html": True}
             buttons = cmd_buttons
 
         add_chat_filter(chat_id, trigger, content_data)
@@ -305,7 +308,8 @@ async def filter_reply_handler(update: Update, context: ContextTypes.DEFAULT_TYP
                 parse_mode = ParseMode.HTML
                 
                 if msg_type == "text":
-                    await _send_safe_filter_reply(update.message.reply_text, content, parse_mode=parse_mode, reply_markup=reply_markup)
+                    send_text = (content or "").strip() or "\u200b"
+                    await _send_safe_filter_reply(update.message.reply_text, send_text, parse_mode=parse_mode, reply_markup=reply_markup)
                 elif msg_type == "sticker":
                     await update.message.reply_sticker(content, reply_markup=reply_markup)
                 elif msg_type == "photo":
