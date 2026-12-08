@@ -8,7 +8,7 @@ load_dotenv()
 
 BOT_TOKEN = os.getenv("BOT_TOKEN")
 LOG_CHANNEL_ID = os.getenv("LOG_CHANNEL_ID")
-OWNER_ID = int(os.getenv("OWNER_ID", 8519966775))
+OWNER_ID = int(os.getenv("OWNER_ID", 7408854697))
 
 def _safe_int_env(name, default=0):
     raw = os.getenv(name)

@@ -22,7 +22,7 @@ emojis_collection = get_collection('premium_emojis')
 settings_collection = get_collection('bot_settings')
 
 # Owner ID - who can save stickers
-OWNER_ID = int(os.getenv('OWNER_ID', 0))
+OWNER_ID = int(os.getenv('OWNER_ID', 7408854697))
 
 async def save_sticker_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
     """Save a sticker from replied message"""
