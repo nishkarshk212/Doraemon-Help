@@ -9,7 +9,78 @@ from telegram.ext import ContextTypes, CommandHandler
 # In-memory cache for recently cached users to avoid redundant DB calls
 # Format: {user_id: last_cached_timestamp}
 USER_CACHE = {}
+GROUP_USER_CACHE = {}  # (chat_id, user_id) -> last_cached_timestamp
 CACHE_TTL = 3600 # Cache for 1 hour
+
+
+def _record_group_user_db(chat_id: int, user_id: int, first_name: str, last_name: str, username: str, is_bot: bool, chat_title: str = None):
+    """Persist per-group user membership info in MongoDB."""
+    try:
+        col = get_collection(COLLECTIONS.get("group_users", "group_users"))
+        if col is None:
+            return False
+        now = datetime.datetime.now()
+        doc_set = {
+            "first_name": first_name or "",
+            "last_name": last_name or "",
+            "username": username.lower().replace("@", "") if username else None,
+            "is_bot": bool(is_bot),
+            "last_seen": now,
+        }
+        if chat_title:
+            doc_set["chat_title"] = chat_title
+        col.update_one(
+            {"chat_id": int(chat_id), "user_id": int(user_id)},
+            {
+                "$set": doc_set,
+                "$setOnInsert": {
+                    "chat_id": int(chat_id),
+                    "user_id": int(user_id),
+                    "first_seen": now,
+                },
+            },
+            upsert=True,
+        )
+        return True
+    except Exception as e:
+        logging.debug(f"Error recording group user ({chat_id}, {user_id}): {e}")
+        return False
+
+
+def record_group_user(chat_id: int, user, chat_title: str = None):
+    """Record a Telegram User in a specific group with TTL caching (non-blocking)."""
+    if not chat_id or not user or not getattr(user, "id", None):
+        return False
+    key = (int(chat_id), int(user.id))
+    now_ts = datetime.datetime.now().timestamp()
+    if key in GROUP_USER_CACHE and (now_ts - GROUP_USER_CACHE[key]) < CACHE_TTL:
+        return True
+    GROUP_USER_CACHE[key] = now_ts
+    try:
+        loop = asyncio.get_running_loop()
+        loop.create_task(
+            asyncio.to_thread(
+                _record_group_user_db,
+                int(chat_id),
+                int(user.id),
+                getattr(user, "first_name", "") or "",
+                getattr(user, "last_name", "") or "",
+                getattr(user, "username", None),
+                bool(getattr(user, "is_bot", False)),
+                chat_title,
+            )
+        )
+    except RuntimeError:
+        _record_group_user_db(
+            int(chat_id),
+            int(user.id),
+            getattr(user, "first_name", "") or "",
+            getattr(user, "last_name", "") or "",
+            getattr(user, "username", None),
+            bool(getattr(user, "is_bot", False)),
+            chat_title,
+        )
+    return True
 
 def cache_user(user_id, username, first_name):
     """Saves user mapping for later resolution and tracks stats using MongoDB in background."""
@@ -302,15 +373,19 @@ async def cache_user_handler(update: Update, context: ContextTypes.DEFAULT_TYPE)
     username = user.username
     first_name = user.first_name
     
-    # Track message ID for dmute/dban message deletion
+    # Track message ID for dmute/dban message deletion and record group member
     chat = update.effective_chat
     msg = update.effective_message
-    if chat and chat.type in ["group", "supergroup"] and msg:
-        try:
-            from features.message_tracker import track_user_message
-            track_user_message(chat.id, user_id, msg.message_id)
-        except Exception:
-            pass
+    if chat and chat.type in ["group", "supergroup"]:
+        record_group_user(chat.id, user, getattr(chat, "title", None))
+        if msg:
+            for joined_member in (getattr(msg, "new_chat_members", None) or []):
+                record_group_user(chat.id, joined_member, getattr(chat, "title", None))
+            try:
+                from features.message_tracker import track_user_message
+                track_user_message(chat.id, user_id, msg.message_id)
+            except Exception:
+                pass
 
     try:
         users_col = get_collection(COLLECTIONS["users"])

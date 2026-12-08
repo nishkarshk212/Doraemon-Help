@@ -169,7 +169,8 @@ COLLECTIONS = {
     "hidden_messages": "hidden_messages",
     "rankings": "chat_rankings",
     "ranking_meta": "ranking_meta",
-    "assistant": "assistant_settings"
+    "assistant": "assistant_settings",
+    "group_users": "group_users"
 }
 
 def get_all_chats():
@@ -246,6 +247,12 @@ def initialize_collections():
         meta_col = get_collection(COLLECTIONS["ranking_meta"])
         if meta_col is not None:
             meta_col.create_index("chat_id", unique=True)
+
+        # Group users index for fast per-group user extraction
+        group_users_col = get_collection(COLLECTIONS["group_users"])
+        if group_users_col is not None:
+            group_users_col.create_index([("chat_id", 1), ("user_id", 1)], unique=True)
+            group_users_col.create_index("chat_id")
         
         logging.info("✅ MongoDB collections and indexes initialized successfully")
         return True

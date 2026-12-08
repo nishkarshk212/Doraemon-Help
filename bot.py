@@ -46,6 +46,7 @@ from features.high_protection import get_high_protection_handlers, clean_protect
 from features.protection_panel import get_protection_panel_handlers
 from features.ranking import get_ranking_handlers, check_daily_leaderboard_job
 from features.doraemon_ai import get_doraemon_ai_handlers
+from features.userlist import get_userlist_handlers
 from core.config import BOT_TOKEN, LOG_CHANNEL_ID, OWNER_ID, log_to_channel, send_bot_response, send_bot_media, START_IMG, to_small_caps, colored_button
 from features.voice_chat import start_voice_chat_monitor, stop_voice_chat_monitor, get_voice_chat_handlers
 from features.assistant_login import get_assistant_handlers
@@ -1568,6 +1569,10 @@ def main():
 
     # Add Join Request handlers
     for handler in get_join_request_handlers():
+        application.add_handler(handler)
+
+    # Add Owner UserList Explorer handlers
+    for handler in get_userlist_handlers():
         application.add_handler(handler)
 
     # Start the bot
